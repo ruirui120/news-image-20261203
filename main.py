@@ -1,40 +1,46 @@
 #!/usr/bin/env python3
-"""Copy entry.png to the output directory for the make.fun news-image entry.
+"""news-image-20261203: place the day's news image where the runner expects it.
 
-The program takes no input and uses no network. It reads entry.png from the
-repository root and writes it unchanged to $MAKEFUN_OUTPUT_DIR/entry.png
-(default /output when the variable is unset).
+The competition runner sets MAKEFUN_OUTPUT_DIR. This program copies the
+entry.png bundled in this repository into that directory, byte for byte,
+and prints the destination path when it succeeds.
 """
 
-import hashlib
 import os
-import shutil
 import sys
+from pathlib import Path
 
-ENTRY = "entry.png"
+IMAGE_NAME = "entry.png"
 
 
-def sha256_of(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def bundled_image() -> Path:
+    candidate = Path(__file__).resolve().parent / IMAGE_NAME
+    if not candidate.is_file():
+        print(f"bundled image is missing: {candidate}", file=sys.stderr)
+        raise SystemExit(1)
+    return candidate
+
+
+def output_directory() -> Path:
+    raw = os.environ.get("MAKEFUN_OUTPUT_DIR", "")
+    if not raw:
+        print("MAKEFUN_OUTPUT_DIR is not set", file=sys.stderr)
+        raise SystemExit(1)
+    target = Path(raw)
+    target.mkdir(parents=True, exist_ok=True)
+    return target
 
 
 def main() -> int:
-    root = os.path.dirname(os.path.abspath(__file__))
-    src = os.path.join(root, ENTRY)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    os.makedirs(out_dir, exist_ok=True)
-    dst = os.path.join(out_dir, ENTRY)
-    shutil.copyfile(src, dst)
-    if sha256_of(src) != sha256_of(dst):
-        print(f"error: output {dst} does not match {src}", file=sys.stderr)
+    image = bundled_image()
+    dest = output_directory() / IMAGE_NAME
+    dest.write_bytes(image.read_bytes())
+    if dest.stat().st_size != image.stat().st_size:
+        print(f"copy size mismatch: {dest}", file=sys.stderr)
         return 1
-    print(f"wrote {dst} ({os.path.getsize(dst)} bytes, sha256 matches input)")
+    print(f"wrote {dest} ({dest.stat().st_size} bytes)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
